@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Olivetti Visione v4</title>
+    <style>
+        body, html { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #000; font-family: -apple-system, sans-serif; }
+        
+        /* FOTOCAMERA */
+        video { position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; filter: saturate(0.8) brightness(1.1); }
+        canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: 2; display: none; }
+
+        /* MIRINO CENTRALE */
+        .scanner-box {
+            position: absolute; top: 32%; left: 50%; transform: translate(-50%, -50%);
+            width: 160px; height: 110px; border: 1.2px solid rgba(255,255,255,0.4); border-radius: 18px;
+            z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            box-shadow: 0 0 0 1000px rgba(0,0,0,0.15);
+        }
+        .scanner-text { color: white; font-weight: bold; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }
+        
+        /* PALLINI CARICAMENTO */
+        #loading-dots { display: flex; gap: 4px; margin-top: 6px; }
+        .dot { width: 5px; height: 5px; background: white; border-radius: 50%; animation: pulse 1s infinite; }
+        .dot:nth-child(2) { animation-delay: 0.2s; }
+        .dot:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes pulse { 0%, 100% { transform: scale(1); opacity: 0.3; } 50% { transform: scale(1.4); opacity: 1; } }
+
+        /* PANNELLO ULTRA TRASPARENTE */
+        .glass-panel {
+            position: absolute; bottom: 0; left: 0; right: 0; height: 35%;
+            background: rgba(255, 255, 255, 0.35); /* Trasparenza estrema */
+            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border-top-left-radius: 40px; border-top-right-radius: 40px;
+            z-index: 10; padding: 12px 20px; text-align: center; color: #222;
+        }
+
+        .title { font-size: 11px; font-weight: 800; text-transform: uppercase; margin-bottom: 8px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+
+        /* GAUGE E LANCETTA NUOVA */
+        .gauge-box { position: relative; width: 120px; height: 60px; margin: 0 auto 5px; overflow: hidden; }
+        .gauge-img { 
+            width: 120px; height: 120px; border-radius: 50%; 
+            background: conic-gradient(from -90deg, #ff3b30 0%, #ffcc00 25%, #4cd964 50%, #eee 50%);
+            mask: radial-gradient(circle, transparent 58%, black 59%); -webkit-mask: radial-gradient(circle, transparent 58%, black 59%);
+        }
+        /* Freccia cambiata: più sottile e scura come richiesto */
+        .needle {
+            position: absolute; bottom: 0; left: 50%; width: 2px; height: 55px;
+            background: #111; transform-origin: bottom center;
+            transform: rotate(-90deg); transition: transform 3s cubic-bezier(0.2, 0.8, 0.2, 1);
+            z-index: 11;
+        }
+        .needle::after { content: ''; position: absolute; bottom: -3px; left: -2px; width: 6px; height: 6px; background: #111; border-radius: 50%; }
+
+        /* STATISTICHE */
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; text-align: left; margin-top: 8px; }
+        .stat-header { display: flex; justify-content: space-between; margin-bottom: 2px; }
+        .stat-label { font-size: 7.5px; font-weight: 800; color: #fff; text-transform: uppercase; }
+        .stat-val { font-size: 8.5px; font-weight: bold; color: #fff; }
+        .bar-bg { width: 100%; height: 3.5px; background: rgba(255,255,255,0.2); border-radius: 10px; }
+        .bar-fill { height: 100%; width: 0%; border-radius: 10px; transition: width 2.5s ease; }
+
+        button { 
+            width: 100%; padding: 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.3); 
+            background: rgba(255,255,255,0.2); color: white; font-weight: 800; font-size: 11px; margin-top: 12px;
+        }
+    </style>
+</head>
+<body>
+    <video id="v" autoplay playsinline muted></video>
+    <canvas id="c"></canvas>
+    
+    <div id="mirino" class="scanner-box">
+        <div class="scanner-text">Analisi in corso</div>
+        <div id="loading-dots">
+            <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+        </div>
+    </div>
+
+    <div class="glass-panel">
+        <div class="title">Bilancio Sociale Digitale</div>
+        <div class="gauge-box">
+            <div class="gauge-img"></div>
+            <div id="needle" class="needle"></div>
+        </div>
+        
+        <div id="rating" style="font-size: 9px; color: #fff; font-weight: bold;">ATTESA DATI...</div>
+
+        <div class="stats-grid">
+            <div class="stat-item">
+                <div class="stat-header"><span class="stat-label">Cultura</span><span id="v1" class="stat-val">0%</span></div>
+                <div class="bar-bg"><div id="b1" class="bar-fill" style="background:#ff3b30;"></div></div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-header"><span class="stat-label">Produttività</span><span id="v2" class="stat-val">0%</span></div>
+                <div class="bar-bg"><div id="b2" class="bar-fill" style="background:#4cd964;"></div></div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-header"><span class="stat-label">Relazioni</span><span id="v3" class="stat-val">0%</span></div>
+                <div class="bar-bg"><div id="b3" class="bar-fill" style="background:#ffcc00;"></div></div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-header"><span class="stat-label">Verde</span><span id="v4" class="stat-val">0%</span></div>
+                <div class="bar-bg"><div id="b4" class="bar-fill" style="background:#ffcc00;"></div></div>
+            </div>
+        </div>
+        
+        <button id="btn" onclick="run()">AVVIA ANALISI</button>
+    </div>
+
+    <script>
+        const v = document.getElementById('v');
+        const c = document.getElementById('c');
+        const ctx = c.getContext('2d');
+
+        async function start() {
+            try {
+                const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+                v.srcObject = s;
+            } catch (e) {
+                navigator.mediaDevices.getUserMedia({video: true}).then(s => v.srcObject = s);
+            }
+        }
+
+        function run() {
+            const btn = document.getElementById('btn');
+            btn.innerText = "ELABORAZIONE...";
+            document.getElementById('needle').style.transform = "rotate(-38deg)";
+            
+            setTimeout(() => {
+                // FERMO IMMAGINE: Blocca l'immagine scattando un frame dal video
+                c.width = v.videoWidth;
+                c.height = v.videoHeight;
+                ctx.drawImage(v, 0, 0, c.width, c.height);
+                c.style.display = 'block'; // Mostra il canvas sopra il video
+                v.pause(); // Ferma il flusso video
+
+                // Aggiornamento valori
+                document.getElementById('b1').style.width = "38%"; document.getElementById('v1').innerText = "38%";
+                document.getElementById('b2').style.width = "72%"; document.getElementById('v2').innerText = "72%";
+                document.getElementById('b3').style.width = "45%"; document.getElementById('v3').innerText = "45%";
+                document.getElementById('b4').style.width = "35%"; document.getElementById('v4').innerText = "35%";
+                
+                document.getElementById('rating').innerText = "NON CONFORME";
+                document.getElementById('rating').style.color = "#ff3b30";
+                
+                // Rimosso "Scansione terminata", sparisce solo il caricamento
+                document.getElementById('loading-dots').style.display = "none";
+                document.getElementById('mirino').style.display = "none"; // Sparisce il mirino per pulire l'immagine bloccata
+                btn.innerText = "REPORT COMPLETATO";
+            }, 3000);
+        }
+        window.onload = start;
+    </script>
+</body>
+</html>
